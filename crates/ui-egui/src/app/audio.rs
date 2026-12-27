@@ -47,6 +47,7 @@ impl SoundApp {
             Err(e) => {
                 self.recorder_failed = true;
                 self.ui.status = format!("No audio input: {e}");
+                super::note_error("Audio input", &self.ui.status);
             }
         }
     }
@@ -77,6 +78,7 @@ impl SoundApp {
         } else {
             format!("Audio output: {cause}. {then}")
         };
+        super::note_error("Audio output", &self.ui.status);
     }
 
     /// Stop recording, keeping the take, when the input device or the disk fails, and say as soon
@@ -108,6 +110,7 @@ impl SoundApp {
         } else {
             format!("Audio input: {what}. {then}")
         };
+        super::note_error("Audio input", &self.ui.status);
     }
 
     /// Reopen the audio devices, keeping a take in progress.

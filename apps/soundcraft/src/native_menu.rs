@@ -25,6 +25,31 @@ pub struct NativeMenu {
 /// and right after a menu click.
 const SYNC_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// [`menus::item_state`], and the rows for the page "Report a Bug" while it covers the app.
+fn item_state(app: &SoundApp, path: &str, command: Option<&str>) -> (bool, bool) {
+    let (enabled, checked) = menus::item_state(app, path, command);
+    (if craft_publik::report::is_open() { command.is_some_and(on_report_page) } else { enabled }, checked)
+}
+
+/// The rows that work while the page "Report a Bug" covers the app: Quit, and the four that edit the page's text.
+fn on_report_page(command: &str) -> bool {
+    matches!(command, "app.quit" | "edit.cut" | "edit.copy" | "edit.paste" | "edit.select_all")
+}
+
+/// Gives a click on Edit › Cut, Copy, Paste or Select All to the text of the page "Report a Bug".
+fn edit_report_page(ctx: &egui::Context, command: &str) {
+    let event = match command {
+        "edit.cut" => egui::Event::Cut,
+        "edit.copy" => egui::Event::Copy,
+        "edit.select_all" => {
+            egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }
+        }
+        "edit.paste" => return ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+        _ => return,
+    };
+    ctx.input_mut(|i| i.events.push(event));
+}
+
 impl NativeMenu {
     /// Called on the UI thread after eframe has created NSApplication.
     pub fn new(app: &SoundApp, ctx: &egui::Context) -> muda::Result<Self> {
@@ -82,7 +107,8 @@ impl NativeMenu {
         Ok(())
     }
 
-    pub fn process(&mut self, app: &mut SoundApp) {
+    /// Call it outside `craft_publik::report::behind`, which would take away the events for the report page.
+    pub fn process(&mut self, app: &mut SoundApp, ctx: &egui::Context) {
         while let Ok(event) = self.events.try_recv() {
             // A click changes state (and Cocoa flips the item's check mark): sync on the next pass.
             self.last_sync = None;
@@ -93,9 +119,11 @@ impl NativeMenu {
                 if event.id == "hide" { ns.hide(None) } else { ns.hideOtherApplications(None) }
             } else if let Some(entry) = self.entries.iter().find(|e| e.item.id() == &event.id)
                 && let Some(command) = &entry.command
-                && menus::item_state(app, &entry.path, Some(command)).0
+                && item_state(app, &entry.path, Some(command)).0
             {
-                if entry.path.is_empty() && (command.starts_with("window.") || command == "setup.preferences") {
+                if craft_publik::report::is_open() && command != "app.quit" {
+                    edit_report_page(ctx, command);
+                } else if entry.path.is_empty() && (command.starts_with("window.") || command == "setup.preferences") {
                     // Application-menu window entries open their window rather than toggling it.
                     let _ = app.run(command, serde_json::json!({"value": true}));
                 } else {
@@ -113,7 +141,7 @@ impl NativeMenu {
         }
         self.last_sync = Some(now);
         for entry in &mut self.entries {
-            let (enabled, checked) = menus::item_state(app, &entry.path, entry.command.as_deref());
+            let (enabled, checked) = item_state(app, &entry.path, entry.command.as_deref());
             if let Some(label) = menus::live_label(app, entry.command.as_deref())
                 && entry.item.text() != label
             {
@@ -136,5 +164,44 @@ impl Drop for NativeMenu {
     fn drop(&mut self) {
         self.menu.remove_for_nsapp();
         MenuEvent::set_event_handler(None::<fn(MenuEvent)>);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The page "Report a Bug" is one switch for the whole process, so this is the only test here that opens it.
+    #[test]
+    fn help_opens_the_report_page_and_only_quit_and_text_rows_work_over_it() {
+        let mut app = SoundApp::new(soundcraft_engine::demo::demo_engine(), None, Default::default());
+        let help = menus::tree().pop().unwrap();
+        assert_eq!((help.label.as_str(), help.children[0].label.as_str()), ("Help", "Report a Bug"));
+        let path = &help.children[0].path;
+        let report = menus::command_for_path(path, &menus::ui_aliases());
+        let rows = ["app.quit", "edit.cut", "edit.copy", "edit.paste", "edit.select_all", "session.save_as", "track.new", "window.about"];
+        let on = |app: &SoundApp| rows.map(|c| item_state(app, "", Some(c)).0);
+        assert!(item_state(&app, path, report.as_deref()).0);
+        assert!(on(&app)[6] && on(&app)[7]);
+
+        menus::invoke_menu(&mut app, &report.unwrap(), path);
+        assert!(craft_publik::report::is_open());
+        assert_eq!(on(&app), [true, true, true, true, true, false, false, false]);
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for command in rows {
+                edit_report_page(ui.ctx(), command);
+            }
+            let events = ui.input(|i| i.events.clone());
+            assert!(matches!(events.as_slice(), [egui::Event::Cut, egui::Event::Copy, egui::Event::Key { key: egui::Key::A, .. }]), "{events:?}");
+        });
+        output.textures_delta.clear();
+        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+        assert!(commands.contains(&egui::ViewportCommand::RequestPaste), "{commands:?}");
+
+        // The question about unsaved work must be seen.
+        app.run("track.new", serde_json::json!({})).unwrap();
+        menus::invoke_menu(&mut app, "app.quit", "");
+        assert!(!app.quit_requested && !craft_publik::report::is_open());
     }
 }

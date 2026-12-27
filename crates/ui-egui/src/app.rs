@@ -14,6 +14,7 @@ mod input;
 mod playback;
 mod plugins;
 
+pub(crate) use commands::note_error;
 #[cfg(test)]
 pub(crate) use playback::automation_step_due;
 #[cfg(test)]
@@ -334,7 +335,14 @@ impl SoundApp {
             menus::menu_bar(self, ui);
         }
         // With the Mix window in its own native window, the main window keeps Edit.
-        match if self.ui.mix_separate { MainWindow::Edit } else { self.ui.window } {
+        let window = if self.ui.mix_separate { MainWindow::Edit } else { self.ui.window };
+        #[cfg(not(target_arch = "wasm32"))]
+        craft_publik::report::page(match window {
+            _ if self.ui.show_preferences => "Preferences",
+            MainWindow::Edit => "Edit",
+            MainWindow::Mix => "Mix",
+        });
+        match window {
             MainWindow::Edit => edit_window::show(self, ui),
             MainWindow::Mix => mix_window::show(self, ui),
         }

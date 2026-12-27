@@ -41,8 +41,47 @@ impl SoundApp {
             Err(e) => {
                 self.ui.status = e.to_string();
                 log::warn!("{id}: {e}");
+                note_error(soundcraft_engine::find_command(id).map_or("Command", |c| c.label), &self.ui.status);
                 Err(e.to_string())
             }
+        }
+    }
+}
+
+/// Notes an error of the status line for the lines "Also sent" of a bug report (`what` is a fixed label). No name of a
+/// track, clip, session or file goes with it: SoundCraft writes those in backticks, before a ": " or before "is too large".
+pub(crate) fn note_error(what: &str, error: &str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    craft_publik::report::message(&format!("{what}: {}", without_names(error)));
+    #[cfg(target_arch = "wasm32")]
+    let _ = (what, error);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn without_names(error: &str) -> String {
+    let parts: Vec<&str> = error.split('`').collect();
+    if parts.len().is_multiple_of(2) {
+        return "an error with a name in it".into();
+    }
+    let text: String = parts.iter().enumerate().map(|(i, part)| if i % 2 == 0 { *part } else { "[name]" }).collect();
+    let last = text.rsplit(": ").next().unwrap_or_default();
+    last.find("is too large").and_then(|n| last.get(n..)).unwrap_or(last).into()
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::without_names;
+
+    #[test]
+    fn an_error_in_a_bug_report_has_no_names() {
+        for (error, sent) in [
+            ("bad parameters for `track.rename`: a track named `Anna Vox` already exists", "a track named [name] already exists"),
+            ("Song for Anna.scraft: not a SoundCraft session", "not a SoundCraft session"),
+            ("/Users/anna/Song.scraft is too large to open (over 256 MiB)", "is too large to open (over 256 MiB)"),
+            ("no track named `Anna`s Vox`", "an error with a name in it"),
+            ("unsupported: AAC", "AAC"),
+        ] {
+            assert_eq!(without_names(error), sent, "{error}");
         }
     }
 }
