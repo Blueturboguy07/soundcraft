@@ -15,6 +15,9 @@ pub fn ask_to_save(app: &mut SoundApp, id: &str, params: &Value) -> bool {
         return false;
     }
     app.dialogs.open = Some(Dialog::SaveChanges { then: (id.into(), params.clone()) });
+    // Quitting while the page "Report a Bug" is open: the question must be seen. Its text stays.
+    #[cfg(not(target_arch = "wasm32"))]
+    craft_publik::report::close();
     true
 }
 

@@ -29,6 +29,8 @@ pub fn strip_width(narrow: bool) -> f32 {
 }
 
 pub fn show(app: &mut SoundApp, ui: &mut Ui) {
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::toolbar::report_column(ui, "mix_report_a_bug");
     crate::docking::show(app, ui, crate::MainWindow::Mix);
 }
 

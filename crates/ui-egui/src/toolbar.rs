@@ -19,10 +19,25 @@ fn group(ui: &mut Ui, w: f32, h: f32, add: impl FnOnce(&mut Ui, Rect)) {
     add(&mut child, r);
 }
 
+/// The round "Report a Bug" button in a narrow column of its own at the right edge, for the windows with no bar that
+/// has room: the Edit toolbar scrolls beside it, and the Mix strips end before it.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn report_column(ui: &mut Ui, id: &'static str) {
+    let frame = egui::Frame::NONE.fill(Tokens::current().toolbar_bg);
+    egui::Panel::right(id).exact_size(40.0).resizable(false).show_separator_line(false).frame(frame).show(ui, |ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space(8.0);
+            craft_publik::report::button(ui, 28.0);
+        });
+    });
+}
+
 pub fn show(app: &mut SoundApp, ui: &mut Ui) {
     let t = Tokens::current();
     let full = ui.max_rect();
     ui.painter().rect_filled(full, 0.0, t.toolbar_bg);
+    #[cfg(not(target_arch = "wasm32"))]
+    report_column(ui, "edit_report_a_bug");
     ui.add_space(4.0);
     egui::ScrollArea::horizontal()
         .id_salt("edit_toolbar_scroll")

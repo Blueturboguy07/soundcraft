@@ -119,7 +119,10 @@ fn finish(app: &mut SoundApp) {
             }
             app.engine.drop_offered_imports();
         }
-        Err(e) => app.ui.status = e,
+        Err(e) => {
+            crate::app::note_error("Import Audio", &e);
+            app.ui.status = e;
+        }
     }
 }
 

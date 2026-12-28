@@ -77,6 +77,9 @@ pub const UI_COMMANDS: &[(&str, &str, &str, Option<&str>)] = &[
     ("ui.theme", "Appearance", "", None),
     ("ui.reduce_visual_effects", "Reduce Visual Effects", "", None),
     ("ui.undo_levels", "Levels of Undo", "", None),
+    // publik's page, desktop only like AI. Its menu path is in `MENU_WINDOWS`.
+    #[cfg(not(target_arch = "wasm32"))]
+    ("window.report_bug", "Report a Bug", "", None),
     // Clip ▸ AI (desktop only; their menu paths are in `MENU_WINDOWS`). Setup ▸ Preferences is the
     // app's own Preferences window; the AI settings are Clip ▸ AI ▸ AI Settings.
     #[cfg(not(target_arch = "wasm32"))]
@@ -494,6 +497,9 @@ const MENU_WINDOWS: &[(&str, &str)] = &[
     (crate::ai::SPEECH_PATH, crate::ai::SPEECH),
     #[cfg(not(target_arch = "wasm32"))]
     (crate::ai::SETTINGS_PATH, crate::ai::AI_SETTINGS),
+    // The catalog has no Help menu, so this makes it, after Window.
+    #[cfg(not(target_arch = "wasm32"))]
+    ("Help > Report a Bug", "window.report_bug"),
 ];
 
 /// The shortcut of an engine or window command.
@@ -621,6 +627,11 @@ pub fn run_ui_command(app: &mut SoundApp, id: &str, p: &Value) -> Option<Result<
             toggle(&mut app.ui.show_audio_health)
         }
         "window.about" => toggle(&mut app.ui.show_about),
+        #[cfg(not(target_arch = "wasm32"))]
+        "window.report_bug" => {
+            craft_publik::report::open();
+            json!({"value": true})
+        }
         "window.midi_editor" => toggle(&mut app.ui.show_midi_editor),
         "window.midi_front" => {
             app.ui.show_midi_editor = true;
